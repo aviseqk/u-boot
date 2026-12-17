@@ -8,6 +8,7 @@
 #define __DRV_CLK_MTK_H
 
 #include <linux/bitops.h>
+#include <linux/kernel.h>
 
 #define MHZ				(1000 * 1000)
 
@@ -31,6 +32,15 @@
 #define CLK_PARENT_MASK			GENMASK(7, 4)
 
 #define ETHSYS_HIFSYS_RST_CTRL_OFS	0x34
+
+/* These get matched to CLK_PARENT_* when looking up parent clocks. */
+enum mtk_clk_tree_type {
+	MTK_CLK_TREE_NONE,
+	MTK_CLK_TREE_APMIXED,
+	MTK_CLK_TREE_TOPCKGEN,
+	MTK_CLK_TREE_INFRASYS,
+	MTK_CLK_TREE_NUM_TYPES
+};
 
 /* struct mtk_pll_data - hardware-specific PLLs data */
 struct mtk_pll_data {
@@ -244,9 +254,14 @@ struct mtk_clk_tree {
 	 * is the index in the various arrays in this struct. The .id and
 	 * .parent fields in the various mtk_* structs will contain the
 	 * unmapped IDs as defined in the upstream Linux kernel <soc>-clk.h.
+	 *
+	 * PLL IDs always start at 0. The other clock types start at their
+	 * *_offs field, so fixed clocks occupy [fclks_offs, fclks_offs +
+	 * num_fclks) and so on. The ranges of a tree must not overlap.
 	 */
 	const int *id_offs_map; /* optional, maps clk.h ID to array index */
 	const int id_offs_map_size;
+	const int fclks_offs;
 	const int fdivs_offs;
 	const int muxes_offs;
 	const int gates_offs;
@@ -261,36 +276,38 @@ struct mtk_clk_tree {
 	const int num_muxes;
 	const int num_gates;
 	u32 flags;
+	/* Set this if this tree provides a specific type for parent lookup. */
+	enum mtk_clk_tree_type type;
 };
+
+/**
+ * MTK_GATE_CLK_TREE() - declare a clock tree made of gates only
+ * @_ext_rates: array holding the rates of the external clocks
+ * @_tree: name of the struct mtk_clk_tree to declare
+ * @_gates: struct mtk_gate array backing the tree
+ *
+ * Most subsystem clock blocks only provide gates, whose IDs are
+ * contiguous and start at the ID of the first entry of @_gates.
+ *
+ * @_tree is declared static, so this must be used from the file
+ * defining @_gates.
+ */
+#define MTK_GATE_CLK_TREE(_ext_rates, _tree, _gates)		\
+	static const struct mtk_clk_tree _tree = {		\
+		.ext_clk_rates = _ext_rates,			\
+		.num_ext_clks = ARRAY_SIZE(_ext_rates),		\
+		.gates = _gates,				\
+		.num_gates = ARRAY_SIZE(_gates),		\
+		.gates_offs = _gates[0].id,			\
+	}
 
 struct mtk_clk_priv {
-	struct udevice *parent;
 	void __iomem *base;
 	const struct mtk_clk_tree *tree;
 };
 
-struct mtk_cg_priv {
-	struct udevice *parent;
-	void __iomem *base;
-	const struct mtk_clk_tree *tree;
-	const struct mtk_gate *gates;
-	int num_gates;
-	int gates_offs;
-};
+extern const struct clk_ops mtk_clk_ops;
 
-extern const struct clk_ops mtk_clk_apmixedsys_ops;
-extern const struct clk_ops mtk_clk_fixed_pll_ops;
-extern const struct clk_ops mtk_clk_topckgen_ops;
-extern const struct clk_ops mtk_clk_infrasys_ops;
-extern const struct clk_ops mtk_clk_gate_ops;
-
-int mtk_common_clk_init(struct udevice *dev,
-			const struct mtk_clk_tree *tree);
-int mtk_common_clk_infrasys_init(struct udevice *dev,
-				 const struct mtk_clk_tree *tree);
-int mtk_common_clk_gate_init(struct udevice *dev,
-			     const struct mtk_clk_tree *tree,
-			     const struct mtk_gate *gates, int num_gates,
-			     int gates_offs);
+int mtk_clk_probe(struct udevice *dev);
 
 #endif /* __DRV_CLK_MTK_H */

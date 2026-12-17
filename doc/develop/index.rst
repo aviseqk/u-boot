@@ -45,13 +45,16 @@ Implementation
    cedit
    event
    global_data
+   imagemap
    lmb
    logging
    makefiles
    menus
+   pmbus
    printf
    smbios
    spl
+   splash
    falcon
    uefi/index
    vbe

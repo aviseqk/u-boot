@@ -23,6 +23,7 @@
  * Transition to spi-mem in spi-fsl-qspi.c
  */
 
+#include <clk.h>
 #include <dm.h>
 #include <dm/device_compat.h>
 #include <log.h>
@@ -264,6 +265,14 @@ static const struct fsl_qspi_devtype_data ls2080a_data = {
 	.txfifo = SZ_64,
 	.ahb_buf_size = SZ_1K,
 	.quirks = QUADSPI_QUIRK_TKT253890 | QUADSPI_QUIRK_BASE_INTERNAL,
+	.little_endian = true,
+};
+
+static const struct fsl_qspi_devtype_data spacemit_k1_data = {
+	.rxfifo = SZ_128,
+	.txfifo = SZ_256,
+	.ahb_buf_size = SZ_128,
+	.quirks = QUADSPI_QUIRK_TKT253890,
 	.little_endian = true,
 };
 
@@ -708,6 +717,29 @@ static int fsl_qspi_adjust_op_size(struct spi_slave *slave,
 	return 0;
 }
 
+static int fsl_qspi_clock_setup(struct fsl_qspi *q)
+{
+	struct clk_bulk clks;
+	int ret;
+
+	ret = clk_get_bulk(q->dev, &clks);
+
+	/* Ignore if no DT clock property or no clock framework support */
+	if (ret == -ENOENT || ret == -ENOSYS)
+		return 0;
+
+	if (ret) {
+		dev_err(q->dev, "Failed to get clocks: %d\n", ret);
+		return ret;
+	}
+
+	ret = clk_enable_bulk(&clks);
+	if (ret)
+		dev_err(q->dev, "Failed to enable clocks: %d\n", ret);
+
+	return ret;
+}
+
 static int fsl_qspi_default_setup(struct fsl_qspi *q)
 {
 	void __iomem *base = q->iobase;
@@ -821,6 +853,7 @@ static int fsl_qspi_probe(struct udevice *bus)
 	dm_bus->max_hz = fdtdec_get_int(blob, node, "spi-max-frequency",
 					66000000);
 
+	fsl_qspi_clock_setup(q);
 	fsl_qspi_default_setup(q);
 
 	return 0;
@@ -870,6 +903,7 @@ static const struct udevice_id fsl_qspi_ids[] = {
 	{ .compatible = "fsl,ls1021a-qspi", .data = (ulong)&ls1021a_data, },
 	{ .compatible = "fsl,ls1088a-qspi", .data = (ulong)&ls2080a_data, },
 	{ .compatible = "fsl,ls2080a-qspi", .data = (ulong)&ls2080a_data, },
+	{ .compatible = "spacemit,k1-qspi", .data = (ulong)&spacemit_k1_data, },
 	{ }
 };
 

@@ -4,6 +4,7 @@
  */
 
 #include <config.h>
+#include <ahci.h>
 #include <dm.h>
 #include <dm/device-internal.h>
 #include <env.h>
@@ -102,11 +103,6 @@ static bool is_edpu_plus(void)
 		return false;
 }
 
-int board_early_init_f(void)
-{
-	return 0;
-}
-
 int board_init(void)
 {
 	/* adress of boot parameters */
@@ -195,7 +191,7 @@ int board_late_init(void)
 #endif
 
 /* Board specific AHCI / SATA enable code */
-int board_ahci_enable(void)
+int board_ahci_enable(struct udevice *ahci_dev)
 {
 	struct udevice *dev;
 	int ret;

@@ -24,6 +24,7 @@ config TARGET_J721E_R5_BEAGLEBONEAI64
 	select SPL_RAM
 	select K3_DDRSS
 	select BINMAN
+	select TOOLS_MKEFICAPSULE
 	imply SYS_K3_SPL_ATF
 
 endchoice
@@ -34,7 +35,7 @@ config SYS_BOARD
        default "beagleboneai64"
 
 config SYS_VENDOR
-       default "beagle"
+	default "beagle"
 
 config SYS_CONFIG_NAME
        default "beagleboneai64"
@@ -49,7 +50,7 @@ config SYS_BOARD
        default "beagleboneai64"
 
 config SYS_VENDOR
-       default "beagle"
+	default "beagle"
 
 config SYS_CONFIG_NAME
        default "beagleboneai64"

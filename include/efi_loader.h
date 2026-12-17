@@ -81,7 +81,9 @@ efi_status_t efi_add_runtime_mmio(void *mmio_ptr, u64 len);
 void efi_restore_gd(void);
 
 /* Called by networking code to memorize the dhcp ack package */
-void efi_net_set_dhcp_ack(void *pkt, int len);
+void efi_net_set_dhcp_ack(void *pkt, int len, void *proxy, int proxy_len);
+/* Populate PXE mode with the newest cached reply for this interface. */
+void efi_net_get_dhcp_ack(struct udevice *dev, struct efi_pxe_mode *mode);
 /* Print information about all loaded images */
 void efi_print_image_infos(void *pc);
 
@@ -101,7 +103,8 @@ static inline efi_status_t efi_add_runtime_mmio(void *mmio_ptr, u64 len)
 
 /* No loader configured, stub out EFI_ENTRY */
 static inline void efi_restore_gd(void) { }
-static inline void efi_net_set_dhcp_ack(void *pkt, int len) { }
+static inline void efi_net_set_dhcp_ack(void *pkt, int len, void *proxy, int proxy_len) { }
+static inline void efi_net_get_dhcp_ack(struct udevice *dev, struct efi_pxe_mode *mode) { }
 static inline void efi_print_image_infos(void *pc) { }
 static inline efi_status_t efi_launch_capsules(void)
 {
@@ -1026,11 +1029,6 @@ struct efi_load_option {
 	const u8 *optional_data;
 };
 
-struct efi_device_path *efi_dp_from_lo(struct efi_load_option *lo,
-				       const efi_guid_t *guid);
-struct efi_device_path *efi_dp_concat(const struct efi_device_path *dp1,
-				      const struct efi_device_path *dp2,
-				      size_t split_end_node);
 struct efi_device_path *search_gpt_dp_node(struct efi_device_path *device_path);
 efi_status_t efi_deserialize_load_option(struct efi_load_option *lo, u8 *data,
 					 efi_uintn_t *size);

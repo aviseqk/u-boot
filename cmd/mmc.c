@@ -21,6 +21,20 @@
 
 static int curr_device = -1;
 
+static void print_life_time_typ(char type, u8 life_typ)
+{
+	printf("Life time type %c: ", type);
+
+	if (!life_typ)
+		printf("Not defined\n");
+	else if (life_typ <= 10)
+		printf("%d%%-%d%% of device life time used\n", (life_typ - 1) * 10, life_typ * 10);
+	else if (life_typ == 11)
+		printf("Exceeded the maximum estimated device life time\n");
+	else
+		printf("Reserved\n");
+}
+
 static void print_mmcinfo(struct mmc *mmc)
 {
 	int i;
@@ -130,6 +144,27 @@ static void print_mmcinfo(struct mmc *mmc)
 				break;
 			}
 			wp >>= 2;
+		}
+
+		if (mmc->version >= MMC_VERSION_5_0) {
+			static const char *pre_eol_str[4] = {
+				"Not defined",
+				"Normal",
+				"Warning: Consumed 80% of reserved block",
+				"Urgent",
+			};
+			u8 pre_eol, life_typ_a, life_typ_b;
+
+			pre_eol = ext_csd[EXT_CSD_PRE_EOL_INFO];
+			life_typ_a = ext_csd[EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_A];
+			life_typ_b = ext_csd[EXT_CSD_DEVICE_LIFE_TIME_EST_TYP_B];
+
+			printf("Pre EOL info: %s\n",
+			       pre_eol < ARRAY_SIZE(pre_eol_str) ?
+					pre_eol_str[pre_eol] : "Reserved");
+
+			print_life_time_typ('A', life_typ_a);
+			print_life_time_typ('B', life_typ_b);
 		}
 	}
 }
@@ -519,7 +554,7 @@ static int do_mmc_rescan(struct cmd_tbl *cmdtp, int flag,
 
 	if (argc == 1) {
 		mmc = init_mmc_device(curr_device, true);
-	} else if (argc == 2) {
+	} else if ((argc == 2) && (CONFIG_IS_ENABLED(MMC_SPEED_MODE_SET))) {
 		enum bus_mode speed_mode;
 
 		speed_mode = (int)dectoul(argv[1], NULL);
@@ -564,11 +599,13 @@ static int do_mmc_dev(struct cmd_tbl *cmdtp, int flag,
 
 	switch (argc) {
 	case 4:
-		speed_mode = (int)dectoul(argv[3], &endp);
-		if (*endp) {
-			printf("Invalid speed mode index '%s', did you specify a mode name?\n",
-			       argv[3]);
-			return CMD_RET_USAGE;
+		if (CONFIG_IS_ENABLED(MMC_SPEED_MODE_SET)) {
+			speed_mode = (int)dectoul(argv[3], &endp);
+			if (*endp) {
+				printf("Invalid speed mode index '%s', did you specify a mode name?\n",
+				       argv[3]);
+				return CMD_RET_USAGE;
+			}
 		}
 
 		fallthrough;
@@ -1312,12 +1349,17 @@ U_BOOT_CMD(
 #endif
 	"mmc erase blk# cnt\n"
 	"mmc erase partname\n"
+#if CONFIG_IS_ENABLED(MMC_SPEED_MODE_SET)
 	"mmc rescan [mode]\n"
-	"mmc part - lists available partition on current mmc device\n"
 	"mmc dev [dev] [part] [mode] - show or set current mmc device [partition] and set mode\n"
 	"  - the required speed mode is passed as the index from the following list\n"
 	"    [MMC_LEGACY, MMC_HS, SD_HS, MMC_HS_52, MMC_DDR_52, UHS_SDR12, UHS_SDR25,\n"
 	"    UHS_SDR50, UHS_DDR50, UHS_SDR104, MMC_HS_200, MMC_HS_400, MMC_HS_400_ES]\n"
+#else
+	"mmc rescan\n"
+	"mmc dev [dev] [part] - show or set current mmc device [partition]\n"
+#endif
+	"mmc part - lists available partition on current mmc device\n"
 	"mmc list - lists available devices\n"
 	"mmc wp [PART] - power on write protect boot partitions\n"
 	"  arguments:\n"

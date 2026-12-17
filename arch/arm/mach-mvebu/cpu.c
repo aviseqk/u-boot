@@ -6,6 +6,7 @@
 #include <config.h>
 #include <ahci.h>
 #include <cpu_func.h>
+#include <dm.h>
 #include <init.h>
 #include <linux/bitops.h>
 #include <linux/delay.h>
@@ -276,8 +277,26 @@ int print_cpuinfo(void)
 	case SOC_88F6828_ID:
 		puts("MV88F6828-");
 		break;
+	case SOC_98DX3233_ID:
+		puts("98DX3233-");
+		break;
+	case SOC_98DX3234_ID:
+		puts("98DX3234-");
+		break;
+	case SOC_98DX3235_ID:
+		puts("98DX3235-");
+		break;
 	case SOC_98DX3236_ID:
 		puts("98DX3236-");
+		break;
+	case SOC_98DX3333_ID:
+		puts("98DX3333-");
+		break;
+	case SOC_98DX3334_ID:
+		puts("98DX3334-");
+		break;
+	case SOC_98DX3335_ID:
+		puts("98DX3335-");
 		break;
 	case SOC_98DX3336_ID:
 		puts("98DX3336-");
@@ -337,7 +356,13 @@ int print_cpuinfo(void)
 		}
 		break;
 
+	case SOC_98DX3233_ID:
+	case SOC_98DX3234_ID:
+	case SOC_98DX3235_ID:
 	case SOC_98DX3236_ID:
+	case SOC_98DX3333_ID:
+	case SOC_98DX3334_ID:
+	case SOC_98DX3335_ID:
 	case SOC_98DX3336_ID:
 	case SOC_98DX4251_ID:
 		switch (revid) {
@@ -583,10 +608,12 @@ static void ahci_mvebu_regret_option(void __iomem *base)
 	writel(0x80, base + AHCI_VENDOR_SPECIFIC_0_DATA);
 }
 
-int board_ahci_enable(void)
+int board_ahci_enable(struct udevice *dev)
 {
-	ahci_mvebu_mbus_config((void __iomem *)MVEBU_SATA0_BASE);
-	ahci_mvebu_regret_option((void __iomem *)MVEBU_SATA0_BASE);
+	void __iomem *base = dev_remap_addr(dev);
+
+	ahci_mvebu_mbus_config(base);
+	ahci_mvebu_regret_option(base);
 
 	return 0;
 }

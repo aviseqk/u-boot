@@ -125,7 +125,7 @@ int write_sparse_image(struct sparse_storage *info,
 	int i;
 	int j;
 
-	fill_buf_num_blks = CONFIG_IMAGE_SPARSE_FILLBUF_SIZE / info->blksz;
+	fill_buf_num_blks = CONFIG_VAL(IMAGE_SPARSE_FILLBUF_SIZE) / info->blksz;
 
 	/* Read and skip over sparse image header */
 	sparse_header = (sparse_header_t *)data;
@@ -303,6 +303,7 @@ int write_sparse_image(struct sparse_storage *info,
 			info->mssg("Unknown chunk type", response);
 			return -1;
 		}
+		schedule();
 	}
 
 	debug("Wrote %d blocks, expected to write %d blocks\n",

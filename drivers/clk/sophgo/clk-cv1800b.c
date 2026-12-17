@@ -500,8 +500,11 @@ static int cv1800b_register_clk(struct udevice *dev)
 {
 	struct clk osc;
 	ulong osc_rate;
-	void *base = devfdt_get_addr_ptr(dev);
+	void __iomem *base = dev_read_addr_ptr(dev);
 	int i, ret;
+
+	if (!base)
+		return -EINVAL;
 
 	ret = clk_get_by_index(dev, 0, &osc);
 	if (ret) {
@@ -740,7 +743,8 @@ const struct clk_ops cv1800b_clk_ops = {
 };
 
 static const struct udevice_id cv1800b_clk_of_match[] = {
-	{ .compatible = "sophgo,cv1800-clk" },
+	{ .compatible = "sophgo,cv1800b-clk" },
+	{ .compatible = "sophgo,sg2002-clk" },
 	{ },
 };
 

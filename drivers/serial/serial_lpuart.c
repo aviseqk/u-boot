@@ -53,11 +53,7 @@
 #define FIFO_RXSIZE_MASK	0x7
 #define FIFO_RXSIZE_OFF	0
 #define FIFO_TXFE		0x80
-#if defined(CONFIG_ARCH_IMX8) || defined(CONFIG_ARCH_IMXRT)
 #define FIFO_RXFE		0x08
-#else
-#define FIFO_RXFE		0x40
-#endif
 
 #define WATER_TXWATER_OFF	0
 #define WATER_RXWATER_OFF	16
@@ -198,10 +194,11 @@ static int _lpuart_serial_tstc(struct lpuart_serial_plat *plat)
 {
 	struct lpuart_fsl *base = plat->reg;
 
-	if (__raw_readb(&base->urcfifo) == 0)
-		return 0;
-
-	return 1;
+	/*
+	 * The receive FIFO counter stays at zero because _lpuart_serial_init()
+	 * disables the FIFO, so ask the status register, the way getc() does.
+	 */
+	return __raw_readb(&base->us1) & (US1_RDRF | US1_OR) ? 1 : 0;
 }
 
 /*
@@ -236,22 +233,10 @@ static int _lpuart_serial_init(struct udevice *dev)
 	return 0;
 }
 
-static void _lpuart32_serial_setbrg_7ulp(struct udevice *dev,
-					 int baudrate)
+static void lpuart32_set_baud_7ulp(struct lpuart_fsl_reg32 *base, u32 clk,
+				   int baudrate)
 {
-	struct lpuart_serial_plat *plat = dev_get_plat(dev);
-	struct lpuart_fsl_reg32 *base = plat->reg;
 	u32 sbr, osr, baud_diff, tmp_osr, tmp_sbr, tmp_diff, tmp;
-	u32 clk;
-	int ret;
-
-	if (CONFIG_IS_ENABLED(CLK)) {
-		ret = get_lpuart_clk_rate(dev, &clk);
-		if (ret)
-			return;
-	} else {
-		clk = get_lpuart_clk();
-	}
 
 	baud_diff = baudrate;
 	osr = 0;
@@ -303,6 +288,25 @@ static void _lpuart32_serial_setbrg_7ulp(struct udevice *dev,
 	tmp &= ~(LPUART_BAUD_M10_MASK | LPUART_BAUD_SBNS_MASK);
 
 	out_le32(&base->baud, tmp);
+}
+
+static void _lpuart32_serial_setbrg_7ulp(struct udevice *dev,
+					 int baudrate)
+{
+	struct lpuart_serial_plat *plat = dev_get_plat(dev);
+	struct lpuart_fsl_reg32 *base = plat->reg;
+	u32 clk;
+	int ret;
+
+	if (CONFIG_IS_ENABLED(CLK)) {
+		ret = get_lpuart_clk_rate(dev, &clk);
+		if (ret)
+			return;
+	} else {
+		clk = get_lpuart_clk();
+	}
+
+	lpuart32_set_baud_7ulp(base, clk, baudrate);
 }
 
 static void _lpuart32_serial_setbrg(struct udevice *dev,
@@ -366,9 +370,13 @@ static int _lpuart32_serial_putc(struct lpuart_serial_plat *plat,
 static int _lpuart32_serial_tstc(struct lpuart_serial_plat *plat)
 {
 	struct lpuart_fsl_reg32 *base = plat->reg;
-	u32 water;
+	u32 stat, water;
 
 	lpuart_read32(plat->flags, &base->water, &water);
+
+	lpuart_read32(plat->flags, &base->stat, &stat);
+	if (stat & STAT_OR)
+		lpuart_write32(plat->flags, &base->stat, STAT_OR);
 
 	if ((water >> 24) == 0)
 		return 0;
@@ -523,8 +531,7 @@ static int lpuart_serial_probe(struct udevice *dev)
 static int lpuart_serial_of_to_plat(struct udevice *dev)
 {
 	struct lpuart_serial_plat *plat = dev_get_plat(dev);
-	const void *blob = gd->fdt_blob;
-	int node = dev_of_offset(dev);
+	ofnode node = dev_ofnode(dev);
 	fdt_addr_t addr;
 
 	addr = dev_read_addr(dev);
@@ -534,18 +541,18 @@ static int lpuart_serial_of_to_plat(struct udevice *dev)
 	plat->reg = (void *)addr;
 	plat->flags = dev_get_driver_data(dev);
 
-	if (fdtdec_get_bool(blob, node, "little-endian"))
+	if (ofnode_read_bool(node, "little-endian"))
 		plat->flags &= ~LPUART_FLAG_REGMAP_ENDIAN_BIG;
 
-	if (!fdt_node_check_compatible(blob, node, "fsl,ls1021a-lpuart"))
+	if (ofnode_device_is_compatible(node, "fsl,ls1021a-lpuart"))
 		plat->devtype = DEV_LS1021A;
-	else if (!fdt_node_check_compatible(blob, node, "fsl,imx7ulp-lpuart"))
+	else if (ofnode_device_is_compatible(node, "fsl,imx7ulp-lpuart"))
 		plat->devtype = DEV_MX7ULP;
-	else if (!fdt_node_check_compatible(blob, node, "fsl,vf610-lpuart"))
+	else if (ofnode_device_is_compatible(node, "fsl,vf610-lpuart"))
 		plat->devtype = DEV_VF610;
-	else if (!fdt_node_check_compatible(blob, node, "fsl,imx8qm-lpuart"))
+	else if (ofnode_device_is_compatible(node, "fsl,imx8qm-lpuart"))
 		plat->devtype = DEV_IMX8;
-	else if (!fdt_node_check_compatible(blob, node, "fsl,imxrt-lpuart"))
+	else if (ofnode_device_is_compatible(node, "fsl,imxrt-lpuart"))
 		plat->devtype = DEV_IMXRT;
 
 	return 0;
@@ -582,3 +589,38 @@ U_BOOT_DRIVER(serial_lpuart) = {
 	.probe = lpuart_serial_probe,
 	.ops	= &lpuart_serial_ops,
 };
+
+#ifdef CONFIG_DEBUG_UART_LPUART
+
+#include <debug_uart.h>
+
+static inline void _debug_uart_init(void)
+{
+	struct lpuart_fsl_reg32 *base =
+		(struct lpuart_fsl_reg32 *)CONFIG_VAL(DEBUG_UART_BASE);
+
+	if (IS_ENABLED(CONFIG_DEBUG_UART_SKIP_INIT))
+		return;
+
+	out_le32(&base->ctrl, 0);
+	lpuart32_set_baud_7ulp(base, CONFIG_DEBUG_UART_CLOCK, CONFIG_BAUDRATE);
+	out_le32(&base->ctrl, CTRL_RE | CTRL_TE);
+}
+
+static inline void _debug_uart_putc(int ch)
+{
+	struct lpuart_fsl_reg32 *base =
+		(struct lpuart_fsl_reg32 *)CONFIG_VAL(DEBUG_UART_BASE);
+
+	if (!(in_le32(&base->ctrl) & CTRL_TE))
+		return;
+
+	while (!(in_le32(&base->stat) & STAT_TDRE))
+		schedule();
+
+	out_le32(&base->data, ch);
+}
+
+DEBUG_UART_FUNCS
+
+#endif

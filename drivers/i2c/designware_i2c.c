@@ -12,6 +12,7 @@
 #include <pci.h>
 #include <reset.h>
 #include <asm/io.h>
+#include <linux/bitfield.h>
 #include <linux/delay.h>
 #include "designware_i2c.h"
 #include <dm/device_compat.h>
@@ -450,7 +451,14 @@ static int i2c_xfer_finish(struct i2c_regs *i2c_base)
 
 	i2c_flush_rxfifo(i2c_base);
 
-	return 0;
+	/* Check after the bus is idle so a late abort cannot be missed. */
+	if (!(readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT))
+		return 0;
+
+	/* Clear the abort and release the controller TX FIFO. */
+	readl(&i2c_base->ic_clr_tx_abrt);
+
+	return -EREMOTEIO;
 }
 
 /*
@@ -467,8 +475,14 @@ static int __dw_i2c_read(struct i2c_regs *i2c_base, u8 dev, uint addr,
 			 int alen, u8 *buffer, int len)
 {
 	unsigned long start_time_rx;
-	unsigned int active = 0;
+	int read_cmds = len;
+	int rx_outstanding = 0;
+	int rx_fifo_depth;
 	int ret;
+
+	/* The RX buffer depth field encodes the FIFO depth minus one. */
+	rx_fifo_depth = FIELD_GET(DW_IC_COMP_PARAM_1_RX_BUF_DEPTH_MASK,
+				  readl(&i2c_base->comp_param1)) + 1;
 
 #ifdef CONFIG_SYS_I2C_EEPROM_ADDR_OVERFLOW
 	/*
@@ -495,26 +509,29 @@ static int __dw_i2c_read(struct i2c_regs *i2c_base, u8 dev, uint addr,
 
 	start_time_rx = get_timer(0);
 	while (len) {
-		if (!active) {
-			/*
-			 * Avoid writing to ic_cmd_data multiple times
-			 * in case this loop spins too quickly and the
-			 * ic_status RFNE bit isn't set after the first
-			 * write. Subsequent writes to ic_cmd_data can
-			 * trigger spurious i2c transfer.
-			 */
-			if (len == 1)
+		if (readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT)
+			break;
+
+		/*
+		 * Queue reads without waiting for each response. Reserve an RX
+		 * FIFO slot for every outstanding command, including those whose
+		 * data has not arrived yet.
+		 */
+		if (read_cmds && rx_outstanding < rx_fifo_depth &&
+		    (readl(&i2c_base->ic_status) & IC_STATUS_TFNF)) {
+			if (read_cmds == 1)
 				writel(IC_CMD | IC_STOP, &i2c_base->ic_cmd_data);
 			else
 				writel(IC_CMD, &i2c_base->ic_cmd_data);
-			active = 1;
+			read_cmds--;
+			rx_outstanding++;
 		}
 
 		if (readl(&i2c_base->ic_status) & IC_STATUS_RFNE) {
 			*buffer++ = (uchar)readl(&i2c_base->ic_cmd_data);
 			len--;
+			rx_outstanding--;
 			start_time_rx = get_timer(0);
-			active = 0;
 		} else if (get_timer(start_time_rx) > I2C_BYTE_TO) {
 			return -ETIMEDOUT;
 		}
@@ -565,6 +582,9 @@ static int __dw_i2c_write(struct i2c_regs *i2c_base, u8 dev, uint addr,
 
 	start_time_tx = get_timer(0);
 	while (len) {
+		if (readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT)
+			break;
+
 		if (readl(&i2c_base->ic_status) & IC_STATUS_TFNF) {
 			if (--len == 0) {
 				writel(*buffer | IC_STOP,
@@ -740,13 +760,47 @@ static int designware_i2c_probe_chip(struct udevice *bus, uint chip_addr,
 {
 	struct dw_i2c *i2c = dev_get_priv(bus);
 	struct i2c_regs *i2c_base = i2c->regs;
-	u32 tmp;
-	int ret;
+	u32 start_time, ic_status;
+	int ret = 0;
 
-	/* Try to read the first location of the chip */
-	ret = __dw_i2c_read(i2c_base, chip_addr, 0, 1, (uchar *)&tmp, 1);
+	ret = i2c_wait_for_bb(i2c_base);
 	if (ret)
-		__dw_i2c_init(i2c_base, 0, 0);
+		return ret;
+
+	dw_i2c_enable(i2c_base, false);
+	writel(chip_addr, &i2c_base->ic_tar);
+	dw_i2c_enable(i2c_base, true);
+
+	writel(IC_STOP, &i2c_base->ic_cmd_data);
+
+	start_time = get_timer(0);
+	while (1) {
+		ic_status = readl(&i2c_base->ic_status);
+
+		if ((ic_status & IC_STATUS_TFE) && !(ic_status & IC_STATUS_MA))
+			break;
+
+		if (readl(&i2c_base->ic_raw_intr_stat) & IC_TX_ABRT) {
+			readl(&i2c_base->ic_clr_tx_abrt);
+			ret = -EREMOTEIO;
+			break;
+		}
+
+		if (get_timer(start_time) > I2C_BYTE_TO) {
+			ret = -ETIMEDOUT;
+			break;
+		}
+	}
+
+	start_time = get_timer(0);
+	while (1) {
+		if ((readl(&i2c_base->ic_raw_intr_stat) & IC_STOP_DET)) {
+			readl(&i2c_base->ic_clr_stop_det);
+			break;
+		} else if (get_timer(start_time) > I2C_STOPDET_TO) {
+			break;
+		}
+	}
 
 	return ret;
 }

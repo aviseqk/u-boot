@@ -1,8 +1,18 @@
+9TRIPOD-X3568-V4
+M:	Coia Prant <coiaprant@gmail.com>
+S:	Maintained
+F:	configs/9tripod-x3568-v4-rk3568_defconfig
+
 BANANAPI-BPI-R2-PRO
 M:	Frank Wunderlich <frank-w@public-files.de>
 S:	Maintained
 F:	configs/bpi-r2-pro-rk3568_defconfig
 F:	arch/arm/dts/rk3568-bpi-r2-pro*
+
+EASEPI-R1
+M:	Liangbin Lian <jjm2473@gmail.com>
+S:	Maintained
+F:	configs/easepi-r1-rk3568_defconfig
 
 EVB-RK3568
 M:	Joseph Chen <chenjh@rock-chips.com>
@@ -24,6 +34,11 @@ M:	Jonas Karlman <jonas@kwiboo.se>
 S:	Maintained
 F:	configs/generic-rk3568_defconfig
 F:	arch/arm/dts/rk3568-generic*
+
+GRAPERAIN-G3568-V2
+M:	Coia Prant <coiaprant@gmail.com>
+S:	Maintained
+F:	configs/graperain-g3568-v2-rk3568_defconfig
 
 LUBANCAT-2
 M:	Andy Yan <andyshrk@163.com>

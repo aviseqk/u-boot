@@ -76,7 +76,10 @@
 #include <linux/errno.h>
 
 enum {
-	BLOBLIST_VERSION	= 1,
+	/* Version of the lists supported here */
+	BLOBLIST_VERSION	= 2,
+	/* Withdrawn version 1.0 of the specification, still accepted */
+	BLOBLIST_VERSION_WITHDRAWN = 1,
 	BLOBLIST_MAGIC		= 0x4a0fb10b,
 
 	BLOBLIST_REGCONV_SHIFT_64 = 32,
@@ -179,7 +182,8 @@ enum bloblist_tag_t {
  *	blobs can be altered after being created, this checksum is only valid
  *	when the bloblist is finalized before jumping to the next stage of boot.
  *	This is the value needed to make all checksummed bytes sum to 0
- * @version: BLOBLIST_VERSION
+ * @version: BLOBLIST_VERSION, or BLOBLIST_VERSION_WITHDRAWN when created by
+ *	another boot stage
  * @hdr_size: Size of this header, normally sizeof(struct bloblist_hdr). The
  *	first bloblist_rec starts at this offset from the start of the header
  * @align_log2: Power of two of the maximum alignment required by this list
@@ -489,9 +493,23 @@ const char *bloblist_tag_name(enum bloblist_tag_t tag);
 int bloblist_reloc(void *to, uint to_size);
 
 /**
+ * bloblist_exists() - Check for the prior existence of a bloblist
+ *
+ * This will check for a transfer list having been passed via standard
+ * convention. If CONFIG_BLOBLIST_PASSAGE_MANDATORY is selected and one is not
+ * found, we return false.
+ *
+ * If CONFIG_BLOBLIST_FIXED is selected, it uses CONFIG_BLOBLIST_ADDR and
+ * CONFIG_BLOBLIST_SIZE to check for a bloblist.
+ *
+ * Return: true if found, false if not
+ */
+bool bloblist_exists(void);
+
+/**
  * bloblist_init() - Init the bloblist system with a single bloblist
  *
- * This locates and sets up the blocklist for use.
+ * This creates a bloblist for use, if not already found.
  *
  * If CONFIG_BLOBLIST_FIXED is selected, it uses CONFIG_BLOBLIST_ADDR and
  * CONFIG_BLOBLIST_SIZE to set up a bloblist for use by U-Boot.
@@ -502,27 +520,11 @@ int bloblist_reloc(void *to, uint to_size);
  * If CONFIG_BLOBLIST_PASSAGE_MANDATORY is selected, bloblist in the incoming
  * standard passage is mandatorily required.
  *
- * Sets GD_FLG_BLOBLIST_READY in global_data flags on success
+ * Sets GD_FLG_BLOBLIST_HANDOFF in global_data flags on success
  *
  * Return: 0 if OK, -ve on error
  */
 int bloblist_init(void);
-
-#if CONFIG_IS_ENABLED(BLOBLIST)
-/**
- * bloblist_maybe_init() - Init the bloblist system if not already done
- *
- * Calls bloblist_init() if the GD_FLG_BLOBLIST_READY flag is not set
- *
- * Return: 0 if OK, -ve on error
- */
-int bloblist_maybe_init(void);
-#else
-static inline int bloblist_maybe_init(void)
-{
-	return 0;
-}
-#endif /* BLOBLIST */
 
 /**
  * bloblist_check_reg_conv() - Check whether the bloblist is compliant to

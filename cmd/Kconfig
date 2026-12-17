@@ -170,6 +170,17 @@ config CMD_CONFIG
 	  command.  This provides information of which options are enabled on
 	  the running U-Boot.
 
+config CMD_CONFIG_EXTRA_TEXT
+	string "Additional text embedded in .config variable"
+	depends on CMD_CONFIG
+	default ""
+	help
+	  This option can include additional text embedded in U-Boot .config,
+	  which is printed as part of the .config by the "config" command.
+	  This is useful for example for embedding build information into
+	  the U-Boot binary, e.g. content of OE /etc/buildinfo, but please
+	  do keep in mind that this does also increase the U-Boot binary size.
+
 config CMD_CONSOLE
 	bool "coninfo"
 	default y
@@ -300,8 +311,7 @@ menu "Boot commands"
 
 config CMD_BOOTD
 	bool "bootd"
-	depends on CMD_BOOTM
-	default y
+	default y if CMD_BOOTM
 	help
 	  Run the command stored in the environment "bootcmd", i.e.
 	  "bootd" does the same thing as "run bootcmd".
@@ -881,12 +891,12 @@ config EEPROM_LAYOUT_VERSIONS
 	  via the -l option.
 
 config EEPROM_LAYOUT_HELP_STRING
-	  string "Tells user what layout names are supported"
-	  depends on EEPROM_LAYOUT_VERSIONS
-	  default "<not defined>"
-	  help
-	    Help printed with the LAYOUT VERSIONS part of the 'eeprom'
-	    command's help.
+	string "Tells user what layout names are supported"
+	depends on EEPROM_LAYOUT_VERSIONS
+	default "<not defined>"
+	help
+	  Help printed with the LAYOUT VERSIONS part of the 'eeprom'
+	  command's help.
 
 config SYS_I2C_EEPROM_BUS
 	int "I2C bus of the EEPROM device."
@@ -967,14 +977,14 @@ config CMD_MEMORY
 	default y
 	help
 	  Memory commands.
-	    md - memory display
-	    mm - memory modify (auto-incrementing address)
-	    nm - memory modify (constant address)
-	    mw - memory write (fill)
-	    cp - memory copy
-	    cmp - memory compare
-	    base - print or set address offset
-	    loop - initialize loop on address range
+	  md - memory display
+	  mm - memory modify (auto-incrementing address)
+	  nm - memory modify (constant address)
+	  mw - memory write (fill)
+	  cp - memory copy
+	  cmp - memory compare
+	  base - print or set address offset
+	  loop - initialize loop on address range
 
 config CMD_MEM_SEARCH
 	bool "ms - Memory search"
@@ -1115,9 +1125,9 @@ config CMD_ARMFFA
 	help
 	  Provides a test command for the FF-A support
 	  supported options:
-		- Listing the partition(s) info
-		- Sending a data pattern to the specified partition
-		- Displaying the arm_ffa device info
+	  - Listing the partition(s) info
+	  - Sending a data pattern to the specified partition
+	  - Displaying the arm_ffa device info
 
 config CMD_ARMFLASH
 	bool "armflash"
@@ -1208,15 +1218,22 @@ config CMD_FASTBOOT
 
 	  See doc/android/fastboot.rst for more information.
 
+config CMD_FASTBOOT_ABORT_KEYED
+	bool "fastboot abort with any key"
+	depends on CMD_FASTBOOT && USB_FUNCTION_FASTBOOT
+	help
+	  Allow interruption of USB fastboot mode by any key presses,
+	  rather than just Ctrl-c.
+
 config CMD_FLASH
 	bool "flinfo, erase, protect"
 	default y
 	depends on FLASH_CFI_DRIVER || MTD_NOR_FLASH
 	help
 	  NOR flash support.
-	    flinfo - print FLASH memory information
-	    erase - FLASH memory
-	    protect - enable or disable FLASH write protection
+	  flinfo - print FLASH memory information
+	  erase - FLASH memory
+	  protect - enable or disable FLASH write protection
 
 config CMD_FPGA
 	bool "fpga"
@@ -1392,6 +1409,7 @@ config CMD_IOTRACE
 
 config CMD_I2C
 	bool "i2c"
+	depends on DM_I2C || SYS_I2C_LEGACY
 	help
 	  I2C support.
 
@@ -1548,7 +1566,7 @@ config CMD_OPTEE
 	bool "Enable OP-TEE commands"
 	depends on OPTEE
 	help
-	 OP-TEE commands support.
+	  OP-TEE commands support.
 
 config CMD_MTD
 	bool "mtd"
@@ -1606,7 +1624,7 @@ config CMD_MUX
 	bool "mux"
 	depends on MULTIPLEXER
 	help
-	 List, select, and deselect mux controllers on the fly.
+	  List, select, and deselect mux controllers on the fly.
 
 config CMD_NAND
 	bool "nand"
@@ -1814,7 +1832,7 @@ config CMD_UFS
 	depends on UFS
 	help
 	  "This provides commands to initialise and configure universal flash
-	   subsystem devices"
+	  subsystem devices"
 
 config CMD_USB
 	bool "usb"
@@ -1871,8 +1889,8 @@ config CMD_PVBLOCK
 
 config CMD_VIRTIO
 	bool "virtio"
-	depends on VIRTIO
-	default y if VIRTIO
+	depends on VIRTIO_BLK
+	default y if VIRTIO_BLK
 	help
 	  VirtIO block device support
 
@@ -1903,7 +1921,7 @@ menu "Shell scripting commands"
 
 config CMD_C5_PL330_DMA
 	bool "Release Reset DMA Channels for PL330 Handshake"
-	depends on TARGET_SOCFPGA_CYCLONE5
+	depends on ARCH_SOCFPGA_CYCLONE5
 	help
 	  Provides access to Reset Manager Per2ModRst. Enables DMA
 	  channels for ARM PrimeCell PL330 via reset release.
@@ -1936,7 +1954,7 @@ config CMD_SETEXPR
 	default y
 	help
 	  Evaluate boolean and math expressions and store the result in an env
-	    variable.
+	  variable.
 	  Also supports loading the value at a memory location into a variable.
 	  If CONFIG_REGEX is enabled, setexpr also supports a gsub function.
 
@@ -1962,13 +1980,14 @@ menuconfig CMD_NET
 
 if CMD_NET
 
-if NET_LEGACY
-
 config CMD_BOOTP
 	bool "bootp"
 	default y
+	select PROT_UDP_LWIP if NET_LWIP
 	help
 	  bootp - boot image via network using BOOTP/TFTP protocol
+
+if NET_LEGACY
 
 config CMD_DHCP6
 	bool "dhcp6"
@@ -1988,33 +2007,48 @@ config DHCP6_ENTERPRISE_ID
 	int "Enterprise ID to send in DHCPv6 Vendor Class Option"
 	default 0
 
+config DHCP6_RAPID_COMMIT
+	bool "Request Rapid Commit (2-message exchange) from DHCPv6 server"
+	default n
+	help
+	  Request the Rapid Commit option (option 14) in DHCPv6 Solicit
+	  messages to enable a 2-message exchange (Solicit-Reply) rather
+	  than the default 4-message exchange.
+
+endif
+
 endif
 
 config BOOTP_MAY_FAIL
 	bool "Allow for the BOOTP/DHCP server to not be found"
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	help
 	  If the DHCP server is not found after the configured retry count, the
 	  call will fail instead of starting over.  This can be used to fail
 	  over to Link-local IP address configuration if the DHCP server is not
 	  available.
 
+	  With lwIP, do not repeat the interface cycle once every interface
+	  has timed out, even with netretry=yes.
+
 config BOOTP_BOOTPATH
 	bool "Request & store 'rootpath' from BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	help
 	  Even though the config is called BOOTP_BOOTPATH, it stores the
 	  path in the variable 'rootpath'.
 
 config BOOTP_BOOTFILESIZE
-	bool "Request & store 'bootfilesize' from BOOTP/DHCP server"
-	depends on CMD_BOOTP
+	bool "Request the boot file size from BOOTP/DHCP server"
+	depends on CMD_BOOTP || CMD_DHCP
+	help
+	  Save the expected file size in 512-byte blocks for download progress.
 
 config BOOTP_DNS
 	bool "Request & store 'dnsip' from BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	help
 	  The primary DNS server is stored as 'dnsip'. If two servers are
 	  returned, you must set BOOTP_DNS2 to store that second server IP
@@ -2022,6 +2056,7 @@ config BOOTP_DNS
 
 config BOOTP_DNS2
 	bool "Store 'dnsip2' from BOOTP/DHCP server"
+	default y if NET_LWIP
 	depends on BOOTP_DNS
 	help
 	  If a DHCP client requests the DNS server IP from a DHCP server,
@@ -2034,44 +2069,46 @@ config BOOTP_DNS2
 config BOOTP_GATEWAY
 	bool "Request & store 'gatewayip' from BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 
 config BOOTP_HOSTNAME
 	bool "Request & store 'hostname' from BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	help
 	  The name may or may not be qualified with the local domain name.
 
 config BOOTP_PREFER_SERVERIP
 	bool "serverip variable takes precedent over DHCP server IP."
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	help
 	  By default a BOOTP/DHCP reply will overwrite the 'serverip' variable.
 
-	  With this option enabled, the 'serverip' variable in the environment
-	  takes precedence over DHCP server IP and will only be set by the DHCP
-	  server if not already set in the environment.
+	  With this option enabled, a nonzero 'serverip' in the environment
+	  takes precedence over the DHCP boot server. With lwIP, also clear
+	  'tftpserverip' so it cannot override the preserved 'serverip'.
 
 config BOOTP_SUBNETMASK
 	bool "Request & store 'netmask' from BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 
 config BOOTP_NISDOMAIN
-	bool "Request & store 'nisdomain' from BOOTP/DHCP server"
-	depends on CMD_BOOTP
+	bool "Request & store 'domain' from BOOTP/DHCP server"
+	depends on CMD_BOOTP || CMD_DHCP
 
 config BOOTP_NTPSERVER
 	bool "Request & store 'ntpserverip' from BOOTP/DHCP server"
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
+	default y if NET_LWIP && CMD_SNTP
 
 config BOOTP_TIMEOFFSET
 	bool "Request & store 'timeoffset' from BOOTP/DHCP server"
-	depends on CMD_BOOTP && CMD_SNTP
+	depends on (CMD_BOOTP || CMD_DHCP) && CMD_SNTP
 
 config CMD_PCAP
 	bool "pcap capture"
+	depends on NET_LEGACY
 	help
 	  Selecting this will allow capturing all Ethernet packets and store
 	  them in physical memory in a PCAP formated file,
@@ -2080,12 +2117,12 @@ config CMD_PCAP
 config BOOTP_PXE
 	bool "Send PXE client arch to BOOTP/DHCP server"
 	default y
-	depends on CMD_BOOTP && CMD_PXE
+	depends on (CMD_BOOTP || CMD_DHCP) && CMD_PXE
 	help
 	  Supported for ARM, ARM64, and x86 for now.
 
 config DHCP_PXE_CLIENTARCH
-	hex "DCHCP client system architecture type"
+	hex "DHCP client system architecture type"
 	depends on BOOTP_PXE || CMD_DHCP6
 	default 0x16 if ARM64 # arm 64 uboot
 	default 0x15 if ARM   # arm 32 uboot
@@ -2108,11 +2145,13 @@ config BOOTP_PXE_DHCP_OPTION
 
 config BOOTP_VCI_STRING
 	string
-	depends on CMD_BOOTP
+	depends on CMD_BOOTP || CMD_DHCP
 	default "U-Boot.armv7" if CPU_V7A || CPU_V7M_V8M || CPU_V7R
 	default "U-Boot.armv8" if ARM64
 	default "U-Boot.arm" if ARM
 	default "U-Boot"
+
+if NET_LEGACY
 
 config BOOTP_RANDOM_XID
 	bool "Send random transaction ID to BOOTP/DHCP server"
@@ -2121,33 +2160,12 @@ config BOOTP_RANDOM_XID
 	  Selecting this will allow for a random transaction ID to get
 	  selected for each BOOTP/DHCPv4 exchange.
 
-config CMD_TFTPPUT
-	bool "tftp put"
-	depends on CMD_TFTPBOOT
-	help
-	  TFTP put command, for uploading files to a server
-
-config CMD_TFTPSRV
-	bool "tftpsrv"
-	depends on CMD_TFTPBOOT
-	help
-	  Act as a TFTP server and boot the first received file
-
-config NET_TFTP_VARS
-	bool "Control TFTP timeout and count through environment"
-	depends on CMD_TFTPBOOT
-	default y
-	help
-	  If set, allows controlling the TFTP timeout through the
-	  environment variable tftptimeout, and the TFTP maximum
-	  timeout count through the variable tftptimeoutcountmax.
-	  If unset, timeout and maximum are hard-defined as 1 second
-	  and 10 timouts per TFTP transfer.
-
 config CMD_RARP
 	bool "rarpboot"
 	help
 	  Boot image via network using RARP/TFTP protocol
+
+endif
 
 config SYS_DISABLE_AUTOLOAD
 	bool "Disable automatically loading files over the network"
@@ -2157,6 +2175,8 @@ config SYS_DISABLE_AUTOLOAD
 	  load a file from the network, once the initial network configuration
 	  is complete.  Enable this option to disable this behavior and instead
 	  require files to be loaded over the network by subsequent commands.
+
+if NET_LEGACY
 
 config CMD_PING6
 	bool "ping6"
@@ -2193,20 +2213,29 @@ config IPV6_ROUTER_DISCOVERY
 	  Will automatically perform router solicitation on first IPv6
 	  network operation
 
-config CMD_ETHSW
-	bool "ethsw"
-	help
-	  Allow control of L2 Ethernet switch commands. These are supported
-	  by the vsc9953 Ethernet driver at present. Sub-commands allow
-	  operations such as enabling / disabling a port and
-	  viewing/maintaining the filtering database (FDB)
-
 config CMD_WOL
 	bool "wol"
 	help
 	  Wait for wake-on-lan Magic Packet
 
 endif  # if NET_LEGACY
+
+config CMD_TFTPPUT
+	bool "tftp put"
+	depends on CMD_TFTPBOOT
+	help
+	  Enable the tftpput command for uploading a memory range to a TFTP
+	  server.
+
+config NET_TFTP_VARS
+	bool "Control TFTP transfer options through environment"
+	depends on CMD_TFTPBOOT
+	default y
+	help
+	  Allow tftpblocksize, tftpwindowsize, tftptimeout and
+	  tftptimeoutcountmax to override the TFTP client's compiled-in
+	  block size, receive window, timeout and retry-count defaults.
+	  The receive server uses its compiled-in timeout and retry count.
 
 config CMD_DHCP
 	bool "dhcp"
@@ -2220,6 +2249,14 @@ config CMD_DNS
 	select DNS
 	help
 	  Lookup the IP of a hostname
+
+config CMD_ETHSW
+	bool "ethsw"
+	help
+	  Allow control of L2 Ethernet switch commands. These are supported
+	  by the vsc9953 Ethernet driver at present. Sub-commands allow
+	  operations such as enabling / disabling a port and
+	  viewing/maintaining the filtering database (FDB)
 
 config CMD_MII
 	bool "mii"
@@ -2275,9 +2312,19 @@ config CMD_SNTP
 config CMD_TFTPBOOT
 	bool "tftp"
 	select PROT_UDP_LWIP if NET_LWIP
+	select PROT_ICMP_LWIP if NET_LWIP
 	default y
 	help
 	  tftpboot - load file via network using TFTP protocol
+
+config CMD_TFTPSRV
+	bool "tftpsrv"
+	depends on CMD_TFTPBOOT
+	help
+	  Act as a TFTP server and receive the first incoming file into
+	  memory. If autostart is enabled, boot the received image after a
+	  successful nonempty transfer. Otherwise return to the caller so
+	  boot scripts can use the image at the load address.
 
 config CMD_WGET
 	bool "wget"
@@ -2571,7 +2618,7 @@ config CMD_QFW
 	bool "qfw"
 	select QFW
 	default y if TARGET_QEMU_ARM_32BIT || TARGET_QEMU_ARM_64BIT || \
-		TARGET_QEMU_X86 || TARGET_QEMU_X86_64
+		TARGET_QEMU_VIRT || TARGET_QEMU_X86 || TARGET_QEMU_X86_64
 	help
 	  This provides access to the QEMU firmware interface.  The main
 	  feature is to allow easy loading of files passed to qemu-system
@@ -2642,9 +2689,9 @@ config CMD_PSTORE_ECC_SIZE
 	depends on CMD_PSTORE
 	default "0"
 	help
-	if non-zero, the option enables ECC support and specifies ECC buffer
-	size in bytes (1 is a special value, means 16 bytes ECC), should be
-	identical to ramoops.ramoops_ecc parameter used by kernel
+	  if non-zero, the option enables ECC support and specifies ECC buffer
+	  size in bytes (1 is a special value, means 16 bytes ECC), should be
+	  identical to ramoops.ramoops_ecc parameter used by kernel
 
 endif
 
@@ -2714,6 +2761,20 @@ config CMD_PMIC
 	  - pmic read address  - read byte of register at address
 	  - pmic write address - write byte to register at address
 	  The only one change for this command is 'dev' subcommand.
+
+config CMD_PMBUS
+	bool "pmbus device interrogation and control command"
+	depends on PMBUS
+	help
+	  Enable the pmbus U-Boot CLI command. Provides identification,
+	  decoded telemetry, STATUS_* decoding, raw register read/write,
+	  CLEAR_FAULTS, and VOUT_COMMAND set/get against any PMBus 1.x
+	  compliant device selectable via 'pmbus dev <bus>:<addr>'.
+
+	  Per chip drivers and board files publish vendor extensions in
+	  the 'pmbus <vendor> ...' namespace.
+
+	  See doc/develop/pmbus.rst for the full usage reference.
 
 config CMD_REGULATOR
 	bool "Enable Driver Model REGULATOR command"
@@ -3156,15 +3217,15 @@ config CMD_AVB
 	help
 	  Enables a "avb" command to perform verification of partitions using
 	  Android Verified Boot 2.0 functionality. It includes such subcommands:
-	    avb init - initialize avb2 subsystem
-	    avb read_rb - read rollback index
-	    avb write_rb - write rollback index
-	    avb is_unlocked - check device lock state
-	    avb get_uuid - read and print uuid of a partition
-	    avb read_part - read data from partition
-	    avb read_part_hex - read data from partition and output to stdout
-	    avb write_part - write data to partition
-	    avb verify - run full verification chain
+	  avb init - initialize avb2 subsystem
+	  avb read_rb - read rollback index
+	  avb write_rb - write rollback index
+	  avb is_unlocked - check device lock state
+	  avb get_uuid - read and print uuid of a partition
+	  avb read_part - read data from partition
+	  avb read_part_hex - read data from partition and output to stdout
+	  avb write_part - write data to partition
+	  avb verify - run full verification chain
 
 config CMD_STACKPROTECTOR_TEST
 	bool "Test command for stack protector"
@@ -3177,7 +3238,7 @@ config CMD_STACKPROTECTOR_TEST
 endmenu
 
 config CMD_UBI
-	tristate "Enable UBI - Unsorted block images commands"
+	bool "Enable UBI - Unsorted block images commands"
 	select MTD_UBI
 	help
 	  UBI is a software layer above MTD layer which admits use of LVM-like
@@ -3194,10 +3255,10 @@ config CMD_UBI_RENAME
 	depends on CMD_UBI
 	help
 	  Enable a "ubi" command to rename ubi volume:
-	   ubi rename <oldname> <newname>
+	  ubi rename <oldname> <newname>
 
 config CMD_UBIFS
-	tristate "Enable UBIFS - Unsorted block images filesystem commands"
+	bool "Enable UBIFS - Unsorted block images filesystem commands"
 	depends on CMD_UBI
 	default y if CMD_UBI
 	select LZO

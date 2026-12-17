@@ -1452,11 +1452,6 @@ static const struct mtk_gate top_clks[] = {
 	GATE_TOP2_I(CLK_TOP_MSDC1_B, CLK_TOP_MSDC1, 29),
 	GATE_TOP2_I(CLK_TOP_MSDC2_B, CLK_TOP_MSDC2, 30),
 	GATE_TOP2(CLK_TOP_USB_B, CLK_TOP_USB_SEL, 31),
-	/* TOP3 */
-	GATE_TOP3(CLK_TOP_APLL12_DIV0, CLK_TOP_APLL12_CK_DIV0, 0),
-	GATE_TOP3(CLK_TOP_APLL12_DIV3, CLK_TOP_APLL12_CK_DIV3, 3),
-	GATE_TOP3(CLK_TOP_APLL12_DIV4, CLK_TOP_APLL12_CK_DIV4, 4),
-	GATE_TOP3(CLK_TOP_APLL12_DIV6, CLK_TOP_APLL12_CK_DIV6, 8),
 	/* TOP4 */
 	GATE_TOP4(CLK_TOP_SPINOR, CLK_TOP_SPINOR_SEL, 0),
 	GATE_TOP4(CLK_TOP_MSDC2, CLK_TOP_MSDC2_SEL, 1),
@@ -1468,6 +1463,11 @@ static const struct mtk_gate top_clks[] = {
 	GATE_TOP4(CLK_TOP_AUD_SPDIF_IN, CLK_TOP_AUD_SPDIFIN_SEL, 14),
 	GATE_TOP4(CLK_TOP_RG_UART2, CLK_TOP_UART2_SEL, 15),
 	GATE_TOP4(CLK_TOP_DBG_AT, CLK_TOP_DBG_ATCLK_SEL, 17),
+	/* TOP3 */
+	GATE_TOP3(CLK_TOP_APLL12_DIV0, CLK_TOP_APLL12_CK_DIV0, 0),
+	GATE_TOP3(CLK_TOP_APLL12_DIV3, CLK_TOP_APLL12_CK_DIV3, 3),
+	GATE_TOP3(CLK_TOP_APLL12_DIV4, CLK_TOP_APLL12_CK_DIV4, 4),
+	GATE_TOP3(CLK_TOP_APLL12_DIV6, CLK_TOP_APLL12_CK_DIV6, 8),
 	/* TOP5 */
 	GATE_TOP5_I(CLK_TOP_IMGRZ_SYS, CLK_TOP_IMGRZ_SYS_SEL, 0),
 	GATE_TOP5_I(CLK_TOP_PNG_SYS, CLK_TOP_PNG_SYS_SEL, 1),
@@ -1500,79 +1500,53 @@ static const struct mtk_gate top_clks[] = {
 	GATE_TOP7(CLK_TOP_DISP_DPI, CLK_TOP_DISP_DPI_CK_SEL, 0),
 };
 
-static const struct mtk_clk_tree mt8518_clk_tree = {
+static const struct mtk_clk_tree mt8518_apmixed_clk_tree = {
 	.pll_parent = EXT_PARENT(CLK_PAD_CLK26M),
+	.ext_clk_rates = ext_clock_rates,
+	.num_ext_clks = ARRAY_SIZE(ext_clock_rates),
+	.plls = apmixed_plls,
+	.num_plls = ARRAY_SIZE(apmixed_plls),
+	.type = MTK_CLK_TREE_APMIXED,
+};
+
+static const struct mtk_clk_tree mt8518_topckgen_clk_tree = {
 	.ext_clk_rates = ext_clock_rates,
 	.num_ext_clks = ARRAY_SIZE(ext_clock_rates),
 	.fdivs_offs = CLK_TOP_DMPLL,
 	.muxes_offs = CLK_TOP_UART0_SEL,
-	.plls = apmixed_plls,
 	.fclks = top_fixed_clks,
 	.fdivs = top_fixed_divs,
 	.muxes = top_muxes,
-	.num_plls = ARRAY_SIZE(apmixed_plls),
 	.num_fclks = ARRAY_SIZE(top_fixed_clks),
 	.num_fdivs = ARRAY_SIZE(top_fixed_divs),
 	.num_muxes = ARRAY_SIZE(top_muxes),
+	.type = MTK_CLK_TREE_TOPCKGEN,
 };
 
-static int mt8518_apmixedsys_probe(struct udevice *dev)
-{
-	return mtk_common_clk_init(dev, &mt8518_clk_tree);
-}
+MTK_GATE_CLK_TREE(ext_clock_rates, mt8518_clk_tree, top_clks);
 
-static int mt8518_topckgen_probe(struct udevice *dev)
-{
-	return mtk_common_clk_init(dev, &mt8518_clk_tree);
-}
-
-static int mt8518_topckgen_cg_probe(struct udevice *dev)
-{
-	return mtk_common_clk_gate_init(dev, &mt8518_clk_tree, top_clks,
-					ARRAY_SIZE(top_clks), 0);
-}
-
-static const struct udevice_id mt8518_apmixed_compat[] = {
-	{ .compatible = "mediatek,mt8518-apmixedsys", },
+static const struct udevice_id mt8518_clk_compat[] = {
+	{
+		.compatible = "mediatek,mt8518-apmixedsys",
+		.data = (ulong)&mt8518_apmixed_clk_tree,
+	},
+	{
+		.compatible = "mediatek,mt8518-topckgen",
+		.data = (ulong)&mt8518_topckgen_clk_tree,
+	},
+	{
+		.compatible = "mediatek,mt8518-topckgen-cg",
+		.data = (ulong)&mt8518_clk_tree,
+	},
 	{ }
 };
 
-static const struct udevice_id mt8518_topckgen_compat[] = {
-	{ .compatible = "mediatek,mt8518-topckgen", },
-	{ }
-};
-
-static const struct udevice_id mt8518_topckgen_cg_compat[] = {
-	{ .compatible = "mediatek,mt8518-topckgen-cg", },
-	{ }
-};
-
-U_BOOT_DRIVER(mtk_clk_apmixedsys) = {
-	.name = "mt8518-apmixedsys",
+U_BOOT_DRIVER(mt8518_clk) = {
+	.name = "mt8518-clk",
 	.id = UCLASS_CLK,
-	.of_match = mt8518_apmixed_compat,
-	.probe = mt8518_apmixedsys_probe,
-	.priv_auto	= sizeof(struct mtk_clk_priv),
-	.ops = &mtk_clk_apmixedsys_ops,
-	.flags = DM_FLAG_PRE_RELOC,
-};
-
-U_BOOT_DRIVER(mtk_clk_topckgen) = {
-	.name = "mt8518-topckgen",
-	.id = UCLASS_CLK,
-	.of_match = mt8518_topckgen_compat,
-	.probe = mt8518_topckgen_probe,
-	.priv_auto	= sizeof(struct mtk_clk_priv),
-	.ops = &mtk_clk_topckgen_ops,
-	.flags = DM_FLAG_PRE_RELOC,
-};
-
-U_BOOT_DRIVER(mtk_clk_topckgen_cg) = {
-	.name = "mt8518-topckgen-cg",
-	.id = UCLASS_CLK,
-	.of_match = mt8518_topckgen_cg_compat,
-	.probe = mt8518_topckgen_cg_probe,
-	.priv_auto	= sizeof(struct mtk_cg_priv),
-	.ops = &mtk_clk_gate_ops,
+	.of_match = mt8518_clk_compat,
+	.probe = mtk_clk_probe,
+	.priv_auto = sizeof(struct mtk_clk_priv),
+	.ops = &mtk_clk_ops,
 	.flags = DM_FLAG_PRE_RELOC,
 };
